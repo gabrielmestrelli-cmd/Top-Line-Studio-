@@ -1,0 +1,51 @@
+# Publica as regras do banco (firestore.rules) no Firebase automaticamente
+# sempre que elas mudarem no branch "vercel" do repositório do Gabriel.
+# Precisa do segredo FIREBASE_SERVICE_ACCOUNT (chave da conta de serviço do
+# projeto toplinestudio-d051d) em Settings > Secrets and variables > Actions.
+# Sem o segredo, a automação só avisa e não faz nada.
+name: Publicar regras do banco
+
+on:
+  push:
+    branches: [vercel]
+    paths:
+      - firestore.rules
+      - firebase.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar-regras
+  cancel-in-progress: false
+
+jobs:
+  regras:
+    # Só roda no repositório do Gabriel (no do Bob este arquivo chega pela cópia, mas não roda)
+    if: github.repository == 'gabrielmestrelli-cmd/Top-Line-Studio-'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verificar chave do Firebase
+        id: chave
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::warning::Segredo FIREBASE_SERVICE_ACCOUNT não configurado. Regras NÃO publicadas."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publicar regras no Firebase
+        if: steps.chave.outputs.ok == 'true'
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx -y firebase-tools@14 deploy --only firestore:rules --project toplinestudio-d051d --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"

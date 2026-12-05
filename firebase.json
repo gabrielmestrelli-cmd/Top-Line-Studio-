@@ -13,7 +13,10 @@
       }
     ]
   },
-  "firestore": {
-    "rules": "firestore.rules"
-  }
+  "firestore": [
+    {
+      "database": "ai-studio-99dc72af-bff0-49d1-a374-3639f34d8ef5",
+      "rules": "firestore.rules"
+    }
+  ]
 }
