@@ -48,4 +48,28 @@ jobs:
 
       - name: Publicar regras no Firebase
         if: steps.chave.outputs.ok == 'true'
-        run: npx -y firebase-tools@14 deploy --only firestore:rules --project toplinestudio-d051d --non-interactive
+        env:
+          PROJETO: toplinestudio-d051d
+          BANCO: ai-studio-99dc72af-bff0-49d1-a374-3639f34d8ef5
+        run: |
+          set -euo pipefail
+          gcloud auth login --cred-file="$GOOGLE_APPLICATION_CREDENTIALS" --quiet >/dev/null
+          TOKEN=$(gcloud auth print-access-token)
+          API="https://firebaserules.googleapis.com/v1/projects/$PROJETO"
+
+          # 1) Cria um conjunto de regras com o conteúdo de firestore.rules
+          jq -n --rawfile c firestore.rules \
+            '{source:{files:[{name:"firestore.rules",content:$c}]}}' > ruleset.json
+          RULESET=$(curl -sS --fail-with-body -X POST "$API/rulesets" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            --data @ruleset.json | jq -r .name)
+          echo "Regras criadas: $RULESET"
+
+          # 2) Coloca esse conjunto no ar para o banco do site
+          RELEASE="projects/$PROJETO/releases/cloud.firestore/$BANCO"
+          jq -n --arg n "$RELEASE" --arg r "$RULESET" '{release:{name:$n,rulesetName:$r}}' > release.json
+          curl -sS --fail-with-body -X PATCH "https://firebaserules.googleapis.com/v1/$RELEASE" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            --data @release.json
+          echo
+          echo "Regras publicadas no banco $BANCO."
